@@ -1,5 +1,7 @@
 # LanShare troubleshooting
 
+This guide covers LanShare with voice calls and Watch Together, distributed by `aaaasss18` for Windows, Android and iPhone. The similarly named LAN Share by `abdularis` is a separate file-transfer application. [LAN Share by abdularis](https://github.com/abdularis/LAN-Share)
+
 ## The device or room does not appear
 
 Put both devices on the same local network. Guest Wi-Fi and client isolation can block devices from reaching each other. On iPhone, check that LanShare has Local Network permission. A LanShare invitation can also identify an address when discovery is unavailable.
