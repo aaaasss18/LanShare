@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 from tempfile import TemporaryDirectory
+from zipfile import ZipFile
 
 REPO = "aaaasss18/LanShare"
 BASE = "https://github.com/" + REPO
@@ -50,6 +51,9 @@ def main():
     relink = args.ios_relink.resolve()
     if relink.name != f"LanShare-iOS-{entries['ios'][0]}-relink.zip" or not relink.is_file():
         raise ValueError("The iPhone IPA must include its matching verified Qt relink package")
+    with ZipFile(relink) as kit:
+        if not {"relink/link.json", "relink/README.md", "relink/relink-ios.py"} <= set(kit.namelist()):
+            raise ValueError("The Qt relink package is incomplete")
     tag = "v" + entries["windows"][0]
     artifacts = {}
     with TemporaryDirectory(prefix="lanshare-release-") as tmp:
@@ -63,7 +67,10 @@ def main():
                 "sha256": digest,
             }
         manifest.write_text(json.dumps({"schema": 1, "platforms": artifacts}, indent=2) + "\n", encoding="utf-8")
-        checksums.write_text("".join(f"{digest}  {path.name}\n" for _, path, digest in entries.values()), encoding="utf-8")
+        with relink.open("rb") as stream:
+            relink_digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        checksums.write_text("".join(f"{digest}  {path.name}\n" for _, path, digest in entries.values()) +
+                             f"{relink_digest}  {relink.name}\n", encoding="utf-8")
         if args.check:
             print(manifest.read_text(encoding="utf-8"), end="")
             return
