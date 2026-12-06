@@ -43,4 +43,11 @@ jobs:
               assert asset["size"] > 1024 * 1024
               assert asset["digest"] == "sha256:" + entry["sha256"]
               assert checksums[asset["name"]] == entry["sha256"]
+          relink_name = "LanShare-iOS-" + update["platforms"]["ios"]["version"] + "-relink.zip"
+          relink = next(item for item in release["assets"] if item["name"] == relink_name)
+          assert relink["size"] > 0
+          assert relink["digest"] == "sha256:" + checksums[relink_name]
           PY
+          for url in $(jq -r '.platforms[].url' updates.json); do
+            curl -fLsS --retry 3 --head --output /dev/null "$url"
+          done
