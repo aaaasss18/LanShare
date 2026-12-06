@@ -10,4 +10,6 @@ python tools/publish.py --windows <installer.exe> --android <arm64.apk> --ios <u
 
 The publisher creates a draft, verifies uploaded sizes and GitHub's SHA-256 digests, then promotes the release to latest. Run with `--check` to generate a manifest locally or `--draft` to leave a verified draft for review.
 
-Each platform keeps its own version number. Include the current verified artifact for each unchanged platform when publishing a new bundle. Win32, Android and iOS check the latest release's `updates.json`. The repository's verification workflow checks that manifest when a release goes live. Keep signing credentials and application source in their private workspaces.
+Each platform keeps its own version number. Include the current verified artifact for each unchanged platform when publishing a new bundle. For a mobile-only update, add a unique tag such as `--tag android-0.2.2`. Windows, Android and iOS will each compare their own version against the latest release's `updates.json`.
+
+The repository's verification workflow checks the manifest when a release goes live. Keep signing credentials and application source in their private workspaces.

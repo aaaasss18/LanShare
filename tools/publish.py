@@ -22,6 +22,44 @@ def gh(*args, capture=False):
     return subprocess.run(["gh", *map(str, args)], check=True, capture_output=capture).stdout
 
 
+def draft_for(tag):
+    view = subprocess.run(["gh", "release", "view", tag, "--repo", REPO,
+                           "--json", "isDraft,databaseId"], capture_output=True, text=True)
+    if view.returncode:
+        if "release not found" in view.stderr.lower():
+            return None
+        raise RuntimeError(view.stderr.strip())
+    info = json.loads(view.stdout)
+    if not info["isDraft"]:
+        raise ValueError(f"Release {tag} is already published")
+    return info["databaseId"]
+
+
+def upload_and_verify(tag, release_id, files):
+    digests = {}
+    for path in files:
+        with path.open("rb") as artifact:
+            digests[path.name] = "sha256:" + hashlib.file_digest(artifact, "sha256").hexdigest()
+
+    def uploaded_assets():
+        response = gh("api", f"repos/{REPO}/releases/{release_id}", capture=True)
+        return {asset["name"]: asset for asset in json.loads(response)["assets"]}
+
+    def matches(path, assets):
+        asset = assets.get(path.name)
+        return (asset and asset["size"] == path.stat().st_size and
+                asset.get("digest") == digests[path.name])
+
+    uploaded = uploaded_assets()
+    pending = [path for path in files if not matches(path, uploaded)]
+    if pending:
+        gh("release", "upload", tag, *pending, "--repo", REPO, "--clobber")
+        uploaded = uploaded_assets()
+    for path in files:
+        if not matches(path, uploaded):
+            raise ValueError(f"Upload verification failed for {path.name}; the release remains a draft")
+
+
 def inspect_builds(paths):
     entries = {}
     for platform, path in paths.items():
@@ -44,6 +82,7 @@ def main():
         parser.add_argument(f"--{platform}", type=Path, required=True)
     parser.add_argument("--notes", type=Path, required=True)
     parser.add_argument("--ios-relink", type=Path, required=True)
+    parser.add_argument("--tag", help="Override the Windows-based release tag for a mobile-only update")
     parser.add_argument("--draft", action="store_true", help="Upload and verify without publishing")
     parser.add_argument("--check", action="store_true", help="Validate names, formats and hashes locally")
     args = parser.parse_args()
@@ -54,7 +93,9 @@ def main():
     with ZipFile(relink) as kit:
         if not {"relink/link.json", "relink/README.md", "relink/relink-ios.py"} <= set(kit.namelist()):
             raise ValueError("The Qt relink package is incomplete")
-    tag = "v" + entries["windows"][0]
+    tag = args.tag or "v" + entries["windows"][0]
+    if not re.fullmatch(r"[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*", tag):
+        raise ValueError("Use a release tag formed from letters, numbers, hyphens and periods")
     artifacts = {}
     with TemporaryDirectory(prefix="lanshare-release-") as tmp:
         directory = Path(tmp)
@@ -77,19 +118,16 @@ def main():
         metadata = json.loads(gh("api", f"repos/{REPO}", capture=True))
         if metadata["private"] or metadata["full_name"].lower() != REPO.lower():
             raise ValueError("The update channel requires the designated public repository")
-        gh("release", "create", tag, "--repo", REPO, "--draft", "--title", f"LanShare {tag[1:]}",
-           "--notes-file", args.notes.resolve(), "--target", metadata["default_branch"])
+        release_id = draft_for(tag)
+        title = f"LanShare {args.tag or entries['windows'][0]}"
+        if release_id is None:
+            gh("release", "create", tag, "--repo", REPO, "--draft", "--title", title,
+               "--notes-file", args.notes.resolve(), "--target", metadata["default_branch"])
+            release_id = draft_for(tag)
+        else:
+            gh("release", "edit", tag, "--repo", REPO, "--title", title, "--notes-file", args.notes.resolve())
         files = [path for _, path, _ in entries.values()] + [relink, manifest, checksums]
-        gh("release", "upload", tag, *files, "--repo", REPO)
-        release_id = json.loads(gh("release", "view", tag, "--repo", REPO, "--json", "databaseId", capture=True))["databaseId"]
-        assets = json.loads(gh("api", f"repos/{REPO}/releases/{release_id}", capture=True))["assets"]
-        uploaded = {asset["name"]: asset for asset in assets}
-        for path in files:
-            with path.open("rb") as artifact:
-                digest = "sha256:" + hashlib.file_digest(artifact, "sha256").hexdigest()
-            asset = uploaded.get(path.name)
-            if not asset or asset["size"] != path.stat().st_size or asset.get("digest") != digest:
-                raise ValueError(f"Upload verification failed for {path.name}; the release remains a draft")
+        upload_and_verify(tag, release_id, files)
         if not args.draft:
             gh("release", "edit", tag, "--repo", REPO, "--draft=false", "--latest")
         print(f"{BASE}/releases/tag/{tag}")
