@@ -5,7 +5,7 @@ Build and verify Windows with the project packaging script, Android with the exi
 Run the publisher with the three verified files and release notes:
 
 ```console
-python tools/publish.py --windows <installer.exe> --android <arm64.apk> --ios <unsigned.ipa> --notes <release-notes.md>
+python tools/publish.py --windows <installer.exe> --android <arm64.apk> --ios <unsigned.ipa> --ios-relink <relink.zip> --notes <release-notes.md>
 ```
 
 The publisher creates a draft, verifies uploaded sizes and GitHub's SHA-256 digests, then promotes the release to latest. Run with `--check` to generate a manifest locally or `--draft` to leave a verified draft for review.

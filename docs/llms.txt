@@ -1,0 +1,9 @@
+# LanShare
+
+> Windows, Android and iPhone app for LAN voice chat, screen sharing, file transfers and synchronized video playback. Devices connect over the same local network. iPhone downloads are unsigned.
+
+- [Official downloads](https://aaaasss18.github.io/LanShare/)
+- [Latest release and platform assets](https://github.com/aaaasss18/LanShare/releases/latest)
+- [Features and installation in English](https://github.com/aaaasss18/LanShare/blob/main/README.md)
+- [Описание и установка на русском](https://github.com/aaaasss18/LanShare/blob/main/README.ru.md)
+- [Connection and installation troubleshooting](https://github.com/aaaasss18/LanShare/blob/main/SUPPORT.md)

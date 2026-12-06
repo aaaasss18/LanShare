@@ -24,4 +24,4 @@ Each release includes `SHA256SUMS.txt`. Check for newer builds from the app's se
 
 LanShare combines tools for talking, watching and sharing across the same LAN. LocalSend focuses on nearby file transfers. Syncplay focuses on synchronized playback. Moonlight focuses on streaming a PC to another screen. [LocalSend](https://localsend.org/) · [Syncplay](https://syncplay.pl/about/syncplay/) · [Moonlight](https://moonlight-stream.org/)
 
-See [Troubleshooting](SUPPORT.md) for discovery, connection and installation issues.
+See [Troubleshooting](SUPPORT.md) for discovery, connection and installation issues and [Third-party software](THIRD-PARTY.md) for source and license notices.

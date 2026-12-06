@@ -42,10 +42,14 @@ def main():
     for platform in NAMES:
         parser.add_argument(f"--{platform}", type=Path, required=True)
     parser.add_argument("--notes", type=Path, required=True)
+    parser.add_argument("--ios-relink", type=Path, required=True)
     parser.add_argument("--draft", action="store_true", help="Upload and verify without publishing")
     parser.add_argument("--check", action="store_true", help="Validate names, formats and hashes locally")
     args = parser.parse_args()
     entries = inspect_builds({platform: getattr(args, platform).resolve() for platform in NAMES})
+    relink = args.ios_relink.resolve()
+    if relink.name != f"LanShare-iOS-{entries['ios'][0]}-relink.zip" or not relink.is_file():
+        raise ValueError("The iPhone IPA must include its matching verified Qt relink package")
     tag = "v" + entries["windows"][0]
     artifacts = {}
     with TemporaryDirectory(prefix="lanshare-release-") as tmp:
@@ -68,9 +72,10 @@ def main():
             raise ValueError("The update channel requires the designated public repository")
         gh("release", "create", tag, "--repo", REPO, "--draft", "--title", f"LanShare {tag[1:]}",
            "--notes-file", args.notes.resolve(), "--target", metadata["default_branch"])
-        files = [path for _, path, _ in entries.values()] + [manifest, checksums]
+        files = [path for _, path, _ in entries.values()] + [relink, manifest, checksums]
         gh("release", "upload", tag, *files, "--repo", REPO)
-        assets = json.loads(gh("release", "view", tag, "--repo", REPO, "--json", "assets", capture=True))["assets"]
+        release_id = json.loads(gh("release", "view", tag, "--repo", REPO, "--json", "databaseId", capture=True))["databaseId"]
+        assets = json.loads(gh("api", f"repos/{REPO}/releases/{release_id}", capture=True))["assets"]
         uploaded = {asset["name"]: asset for asset in assets}
         for path in files:
             with path.open("rb") as artifact:
