@@ -126,7 +126,9 @@ def main():
             release_id = draft_for(tag)
         else:
             gh("release", "edit", tag, "--repo", REPO, "--title", title, "--notes-file", args.notes.resolve())
-        files = [path for _, path, _ in entries.values()] + [relink, manifest, checksums]
+        repo_dir = Path(__file__).resolve().parents[1]
+        notices = [repo_dir / filename for filename in ("THIRD-PARTY.md", "LGPL-3.0.txt", "GPL-3.0.txt")]
+        files = [path for _, path, _ in entries.values()] + [relink, manifest, checksums, *notices]
         upload_and_verify(tag, release_id, files)
         if not args.draft:
             gh("release", "edit", tag, "--repo", REPO, "--draft=false", "--latest")
