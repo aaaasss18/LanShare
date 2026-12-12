@@ -7,6 +7,7 @@
 ## What you can do
 
 - Talk in a private call or a LAN room. Send messages and files while you talk.
+- On Windows, open live Russian or English transcripts from the call controls. Recognition runs on your PC. Copy the text before closing the panel.
 - Share a screen, watch a stream or synchronize video playback with a friend.
 - Discover nearby devices and rooms on the same local network. No LanShare account is required.
 
