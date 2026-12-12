@@ -7,9 +7,10 @@
 ## What you can do
 
 - Talk in a private call or a LAN room. Send messages and files while you talk.
-- On Windows, open live Russian or English transcripts from the call controls. Recognition runs on your PC. Copy the text before closing the panel.
 - Share a screen, watch a stream or synchronize video playback with a friend.
 - Discover nearby devices and rooms on the same local network. No LanShare account is required.
+- On Windows and iPhone, record voice messages, schedule text and attachments, and manage transfers from the chat. Scheduled items are sent when the app is running and that conversation is connected.
+- The iPhone player supports shared queues, local playlists, captions for supported videos, and fullscreen controls. YouTube playback uses its embedded player.
 
 ## Install
 
