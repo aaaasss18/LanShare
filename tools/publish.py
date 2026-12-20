@@ -5,8 +5,13 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
+
+# The verified release wrapper runs this file with Python's isolated mode.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from update_patch import make_patch
 
 REPO = "aaaasss18/LanShare"
 BASE = "https://github.com/" + REPO
@@ -76,12 +81,33 @@ def inspect_builds(paths):
     return entries
 
 
+def previous_windows_base(directory, current):
+    release = json.loads(gh("api", f"repos/{REPO}/releases/latest", capture=True))
+    for item in release["assets"]:
+        match = NAMES["windows"].fullmatch(item["name"])
+        if not match or tuple(map(int, match[1].split("."))) >= tuple(map(int, current.split("."))):
+            continue
+        expected = item.get("digest") or ""
+        if not re.fullmatch(r"sha256:[0-9a-f]{64}", expected):
+            raise ValueError("GitHub did not provide a SHA-256 for the previous Windows installer")
+        base = directory / item["name"]
+        gh("release", "download", release["tag_name"], "--repo", REPO, "--pattern", item["name"], "--dir", directory)
+        with base.open("rb") as stream:
+            if base.stat().st_size != item["size"] or "sha256:" + hashlib.file_digest(stream, "sha256").hexdigest() != expected:
+                raise ValueError("Previous Windows installer differs from the published asset")
+        return [base]
+    return []
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for platform in NAMES:
         parser.add_argument(f"--{platform}", type=Path, required=True)
     parser.add_argument("--notes", type=Path, required=True)
     parser.add_argument("--ios-relink", type=Path, required=True)
+    parser.add_argument("--windows-base", action="append", type=Path, default=[],
+                        help="Create a Windows patch from this previous installer. Repeat for more bases.")
+    parser.add_argument("--no-windows-patch", action="store_true", help="Publish only the full Windows installer.")
     parser.add_argument("--tag", help="Override the Windows-based release tag for a mobile-only update")
     parser.add_argument("--draft", action="store_true", help="Upload and verify without publishing")
     parser.add_argument("--check", action="store_true", help="Validate names, formats and hashes locally")
@@ -97,6 +123,10 @@ def main():
     if not re.fullmatch(r"[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*", tag):
         raise ValueError("Use a release tag formed from letters, numbers, hyphens and periods")
     artifacts = {}
+    if len(args.windows_base) > 4:
+        parser.error("At most four Windows patch bases can be published at a time")
+    if args.no_windows_patch and args.windows_base:
+        parser.error("--no-windows-patch cannot be used with --windows-base")
     with TemporaryDirectory(prefix="lanshare-release-") as tmp:
         directory = Path(tmp)
         manifest = directory / "updates.json"
@@ -107,11 +137,35 @@ def main():
                 "url": f"{BASE}/releases/download/{tag}/{path.name}",
                 "sha256": digest,
             }
+        version, windows, _ = entries["windows"]
+        windows_entry = artifacts["windows"]
+        windows_entry["size"] = windows.stat().st_size
+        patches = {}
+        patch_files = []
+        base_installers = args.windows_base
+        if not base_installers and not args.check and not args.no_windows_patch:
+            base_installers = previous_windows_base(directory, version)
+        for base in base_installers:
+            base = base.resolve()
+            match = NAMES["windows"].fullmatch(base.name)
+            if not match or not base.is_file() or tuple(map(int, match[1].split("."))) >= tuple(map(int, version.split("."))):
+                parser.error(f"Expected a previous Windows installer, got {base}")
+            if match[1] in patches:
+                parser.error(f"Duplicate Windows base version {match[1]}")
+            artifact = directory / f"LanSharePatch-{match[1]}-to-{version}.lsp"
+            patch = make_patch(base, windows, artifact)
+            if patch:
+                patch["url"] = f"{BASE}/releases/download/{tag}/{artifact.name}"
+                patches[match[1]] = patch
+                patch_files.append((artifact, patch["sha256"]))
+        if patches:
+            windows_entry["patches"] = patches
         manifest.write_text(json.dumps({"schema": 1, "platforms": artifacts}, indent=2) + "\n", encoding="utf-8")
         with relink.open("rb") as stream:
             relink_digest = hashlib.file_digest(stream, "sha256").hexdigest()
         checksums.write_text("".join(f"{digest}  {path.name}\n" for _, path, digest in entries.values()) +
-                             f"{relink_digest}  {relink.name}\n", encoding="utf-8")
+                             f"{relink_digest}  {relink.name}\n" +
+                             "".join(f"{digest}  {path.name}\n" for path, digest in patch_files), encoding="utf-8")
         if args.check:
             print(manifest.read_text(encoding="utf-8"), end="")
             return
@@ -128,7 +182,7 @@ def main():
             gh("release", "edit", tag, "--repo", REPO, "--title", title, "--notes-file", args.notes.resolve())
         repo_dir = Path(__file__).resolve().parents[1]
         notices = [repo_dir / filename for filename in ("THIRD-PARTY.md", "LGPL-3.0.txt", "GPL-3.0.txt")]
-        files = [path for _, path, _ in entries.values()] + [relink, manifest, checksums, *notices]
+        files = [path for _, path, _ in entries.values()] + [path for path, _ in patch_files] + [relink, manifest, checksums, *notices]
         upload_and_verify(tag, release_id, files)
         if not args.draft:
             gh("release", "edit", tag, "--repo", REPO, "--draft=false", "--latest")

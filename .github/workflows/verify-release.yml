@@ -43,11 +43,19 @@ jobs:
               assert asset["size"] > 1024 * 1024
               assert asset["digest"] == "sha256:" + entry["sha256"]
               assert checksums[asset["name"]] == entry["sha256"]
+          windows = update["platforms"]["windows"]
+          for previous, patch in windows.get("patches", {}).items():
+              asset = assets[patch["url"]]
+              assert asset["name"] == f"LanSharePatch-{previous}-to-{windows['version']}.lsp"
+              assert 20 < asset["size"] == patch["size"] < assets[windows["url"]]["size"]
+              assert asset["digest"] == "sha256:" + patch["sha256"]
+              assert checksums[asset["name"]] == patch["sha256"]
+              assert len(patch["base_sha256"]) == 64 and patch["base_size"] > 1024 * 1024
           relink_name = "LanShare-iOS-" + update["platforms"]["ios"]["version"] + "-relink.zip"
           relink = next(item for item in release["assets"] if item["name"] == relink_name)
           assert relink["size"] > 0
           assert relink["digest"] == "sha256:" + checksums[relink_name]
           PY
-          for url in $(jq -r '.platforms[].url' updates.json); do
+          for url in $(jq -r '.platforms[].url, (.platforms.windows.patches // {} | .[].url)' updates.json); do
             curl -fLsS --retry 3 --head --output /dev/null "$url"
           done
